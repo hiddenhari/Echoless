@@ -230,6 +230,7 @@ pub(crate) fn start_run(
     state: State<RunState>,
     toml_text: String,
     stats_interval_ms: Option<u32>,
+    effects: Option<bool>,
 ) -> Result<RunId, String> {
     // 锁内只摘状态并预留代际；旧 child 的优雅停机和所有启动准备都在锁外。
     let (run_id, old_child) = reserve_run_start(&state)?;
@@ -261,9 +262,32 @@ pub(crate) fn start_run(
         }
     };
     suppress_child_console(&mut command);
+    // Keep the managed profile separate from disposable AEC configs.
+    #[cfg(windows)]
+    if effects.unwrap_or(false) {
+        let result = (|| -> Result<PathBuf, String> {
+            let root = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+            let file = root.join("desktop-rack.toml");
+            std::fs::write(&file, "session = 'desktop-rack.json'\nplugins = []\n")
+                .map_err(|e| format!("prepare rack: {e}"))?;
+            Ok(file)
+        })();
+        match result {
+            Ok(file) => { command.arg("run").arg("--effects").arg(file); }
+            Err(err) => {
+                cancel_run_start(&state, run_id);
+                cleanup_run_config(&path);
+                return Err(err);
+            }
+        }
+    } else {
+        command.arg("run");
+    }
+    #[cfg(not(windows))]
+    { let _ = effects; command.arg("run"); }
     let child_result = command
         .args([
-            "run",
             "--config",
             &config_arg,
             "--status-json",
@@ -504,17 +528,18 @@ pub(crate) fn is_recoverable_stream_failure(value: &Value) -> bool {
 pub(crate) async fn send_run_control(
     state: State<'_, RunState>,
     line: String,
+    run_id: Option<RunId>,
 ) -> Result<(), String> {
-    enqueue_run_control(&state, line).await
+    enqueue_run_control(&state, line, run_id).await
 }
 
 #[cfg(test)]
 pub(crate) fn write_run_control_line(state: &RunState, line: &str) -> Result<(), String> {
-    run_control_sender(state)?.send_line_with_timeout(line, RUN_CONTROL_ACK_TIMEOUT)
+    run_control_sender(state, None)?.send_line_with_timeout(line, RUN_CONTROL_ACK_TIMEOUT)
 }
 
-async fn enqueue_run_control(state: &RunState, line: String) -> Result<(), String> {
-    let sender = run_control_sender(state)?;
+async fn enqueue_run_control(state: &RunState, line: String, run_id: Option<RunId>) -> Result<(), String> {
+    let sender = run_control_sender(state, run_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         sender.send_line_with_timeout(&line, RUN_CONTROL_ACK_TIMEOUT)
     })
@@ -525,7 +550,7 @@ async fn enqueue_run_control(state: &RunState, line: String) -> Result<(), Strin
 #[tauri::command]
 pub(crate) async fn set_bypass(state: State<'_, RunState>, enabled: bool) -> Result<(), String> {
     let line = bypass_control_line(enabled);
-    enqueue_run_control(&state, line).await
+    enqueue_run_control(&state, line, None).await
 }
 
 pub(crate) fn bypass_control_line(enabled: bool) -> String {

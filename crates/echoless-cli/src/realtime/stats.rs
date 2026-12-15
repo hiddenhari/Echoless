@@ -506,6 +506,7 @@ impl RealtimeStats {
     }
 
     pub(super) fn observe(&mut self, sample: &StatsSample<'_>) {
+        self.algorithmic_latency_ms = sample.algorithmic_latency_ms;
         self.total_frames += sample.frame_size as u64;
         self.near_samples += sample.near.len() as u64;
         self.far_samples += sample.far.len() as u64;

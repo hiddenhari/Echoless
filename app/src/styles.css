@@ -2457,3 +2457,52 @@ hr.hair {
   color: var(--warn);
   cursor: pointer;
 }
+
+/* Effects uses the engine cards and the same compact, square controls. */
+.fbar.with-effects { gap: 12px; }
+.fx {
+  gap: 12px;
+  padding-right: 6px;
+  font: 12px var(--mono);
+  color: var(--t);
+}
+.fx > * { flex-shrink: 0; }
+.fx-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.fx-line + .fx-line { margin-top: 6px; }
+.fx-line strong, .fx select {
+  flex: 1;
+  min-width: 0;
+}
+.fx strong {
+  color: var(--t-strong);
+  letter-spacing: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx b, .fx [role="alert"] { color: var(--acc); }
+.fx [role="alert"] { overflow-wrap: anywhere; }
+.fx span, .fx [role="status"], .fx output { color: var(--t-soft); }
+.fx button, .fx select {
+  background: var(--bg);
+  color: var(--t);
+  border: 1px solid var(--line);
+  padding: 6px 12px;
+  font: inherit;
+  letter-spacing: .6px;
+  cursor: pointer;
+}
+.fx button { text-transform: uppercase; }
+.fx button:hover:enabled, .fx button[aria-pressed="true"] {
+  background: var(--acc-ghost);
+  color: var(--acc);
+  border-color: var(--acc);
+}
+.fx :disabled { opacity: .5; cursor: default; }
+.fx section .fx-line:nth-child(2) button:last-child { margin-left: auto; }
+.fx section.ecard { user-select: none; cursor: pointer; }

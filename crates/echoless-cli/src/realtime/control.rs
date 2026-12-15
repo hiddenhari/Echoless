@@ -45,7 +45,9 @@ pub(super) enum RuntimeControlEvent {
     Error(String),
 }
 
-pub(super) fn spawn_control_reader() -> Receiver<RuntimeControlEvent> {
+pub(super) fn spawn_control_reader(
+    effects: Option<echoless_vst_host::Commands>,
+) -> Receiver<RuntimeControlEvent> {
     let (sender, receiver) = channel();
     thread::spawn(move || {
         let stdin = std::io::stdin();
@@ -53,7 +55,11 @@ pub(super) fn spawn_control_reader() -> Receiver<RuntimeControlEvent> {
             let event = match line {
                 Ok(line) => {
                     let trimmed = line.trim();
-                    if trimmed.is_empty() {
+                    if trimmed.is_empty()
+                        || effects
+                            .as_ref()
+                            .is_some_and(|c| echoless_vst_host::route(c, trimmed))
+                    {
                         continue;
                     }
                     match parse_runtime_control_command(trimmed) {

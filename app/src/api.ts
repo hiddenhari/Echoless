@@ -190,11 +190,16 @@ export function validateConfig(tomlText: string): Promise<ValidateResult> {
   return invoke<ValidateResult>("validate_config", { tomlText });
 }
 
+export const rackKey = "echoless.effects.enabled";
+export function rackEnabled() {
+  try { return localStorage.getItem(rackKey) === "1"; } catch { return false; }
+}
+
 export function startRun(
   tomlText: string,
   statsIntervalMs = 80,
 ): Promise<number> {
-  return invoke<number>("start_run", { tomlText, statsIntervalMs });
+  return invoke<number>("start_run", { tomlText, statsIntervalMs, effects: rackEnabled() });
 }
 
 export function stopRun(): Promise<number | null> {
@@ -202,8 +207,8 @@ export function stopRun(): Promise<number | null> {
 }
 
 // 向运行中的子进程 stdin 写一行 JSON 控制命令。具体能力以 started.supported_controls 为准。
-function sendRunControl(line: string): Promise<void> {
-  return invoke<void>("send_run_control", { line });
+export function sendRunControl(line: string, runId?: number): Promise<void> {
+  return invoke<void>("send_run_control", { line, runId });
 }
 export function startDiagnostics(maxSeconds: number | null): Promise<void> {
   return sendRunControl(startDiagnosticsControlLine(maxSeconds));

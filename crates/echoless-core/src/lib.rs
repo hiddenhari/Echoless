@@ -183,9 +183,25 @@ pub struct RunReport {
 /// 离线跑通整条链:mic 源 + ref 源 → 处理链 → sink。当前可用(P1 离线评测)。
 pub fn run_offline<M, R, S>(
     cfg: &PipelineConfig,
+    mic: M,
+    reference: R,
+    sink: S,
+) -> anyhow::Result<RunReport>
+where
+    M: AudioSource,
+    R: AudioSource,
+    S: AudioSink,
+{
+    run_offline_post(cfg, mic, reference, sink, |_| {})
+}
+
+/// Post-chain block hook before output gain. Keeps device/plugin code out of core.
+pub fn run_offline_post<M, R, S>(
+    cfg: &PipelineConfig,
     mut mic: M,
     mut reference: R,
     mut sink: S,
+    mut post: impl FnMut(&mut [f32]),
 ) -> anyhow::Result<RunReport>
 where
     M: AudioSource,
@@ -236,6 +252,7 @@ where
             remap_reference_channels(&rp.data, ref_fmt.channels, frames, cfg.reference_channels);
         let mut out = vec![0f32; frames as usize];
         chain.process(&near, &far, &mut out, frames);
+        post(&mut out);
         apply_output_level(&mut out, cfg.output_level);
         sink.write(&out, frames)?;
         total_frames += frames as u64;

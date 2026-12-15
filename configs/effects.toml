@@ -1,0 +1,13 @@
+# Windows x64. Only load trusted modules: these run in the CLI process.
+# cargo run --release -p echoless-cli -- run --mic default --reference system --output "CABLE Input" --effects configs/effects.toml
+# Disabling all slots or setting bypass=true here removes the rack delay.
+bypass = false
+buffer_blocks = 2 # 1..4 ten-millisecond blocks; restart to change
+
+[[plugins]]
+path = 'C:/Program Files/Common Files/VST3/voice_live.vst3'
+bypass = false
+
+[[plugins]]
+path = 'C:/Program Files/Common Files/VST3/SnapTune.vst3'
+bypass = false

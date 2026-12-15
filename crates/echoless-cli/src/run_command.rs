@@ -21,7 +21,7 @@ pub(crate) fn cmd_run(a: RunArgs) -> Result<()> {
     } else {
         println!("{run_config}");
     }
-    realtime::run_with_options(&cfg, opts)
+    realtime::run_with_options(&cfg, opts, a.effects.as_deref())
 }
 
 #[cfg(not(feature = "realtime"))]
@@ -175,6 +175,7 @@ mod tests {
 
     fn run_args() -> RunArgs {
         RunArgs {
+            effects: None,
             config: None,
             mic: None,
             reference: None,

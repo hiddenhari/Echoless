@@ -1,0 +1,16 @@
+[package]
+name = "echoless-vst-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde = { workspace = true, features = ["derive"] }
+toml.workspace = true
+serde_json.workspace = true
+ringbuf = "0.5"
+
+[target.'cfg(windows)'.dependencies]
+vst3-host = { version = "=0.12.0", default-features = false }
+winapi = { version = "0.3", features = ["winuser", "libloaderapi"] }

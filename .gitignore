@@ -10,3 +10,4 @@ docs/internal/
 
 # 设计探索稿归到仓库外层(../Design),不进项目
 /Design/
+/configs/*.session.json

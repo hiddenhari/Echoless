@@ -5,7 +5,7 @@ use crate::config_validate::validate_pipeline_config;
 use crate::nvafx_install::validate_nvafx_constraints;
 use echoless_audio_io::file::{WavFileSink, WavFileSource};
 use echoless_core::{
-    default_output_level, run_offline, DiagnosticsConfig, PipelineConfig, ReferenceChannels,
+    default_output_level, run_offline_post, DiagnosticsConfig, PipelineConfig, ReferenceChannels,
 };
 use echoless_processors::NodeConfig;
 
@@ -72,7 +72,29 @@ pub(crate) fn cmd_offline(a: OfflineArgs) -> Result<()> {
         rate, frame_ms, output_level, chain_desc
     );
 
-    let rep = run_offline(&cfg, mic, reference, sink)?;
+    let mut effects = echoless_vst_host::Rack::open(a.effects.as_deref(), rate, frame_ms)?;
+    if let Some(commands) = effects.as_ref().and_then(|fx| fx.commands()) {
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                echoless_vst_host::route(&commands, &line);
+            }
+        });
+    }
+    let mut next = None;
+    let mut rep = run_offline_post(&cfg, mic, reference, sink, |block| {
+        if let Some(fx) = &mut effects {
+            // Pace asynchronous effects like Studio Voice; never catch up in bursts.
+            if let Some(t) = next {
+                std::thread::sleep(std::time::Instant::saturating_duration_since(
+                    &t,
+                    std::time::Instant::now(),
+                ));
+            }
+            next = Some(std::time::Instant::now() + std::time::Duration::from_millis(10));
+            fx.process(block);
+        }
+    })?;
+    rep.total_latency_ms += effects.as_ref().map_or(0., |fx| fx.latency_ms());
     println!(
         "done: {} frames (~{:.2}s) · chain [{}] · total algorithmic latency {:.1} ms",
         rep.frames,

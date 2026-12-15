@@ -491,8 +491,11 @@ pub(crate) fn is_active_run(state: &RunState, run_id: RunId) -> bool {
 }
 
 /// 只在短锁内复制控制队列 sender；enqueue 与 ack 等待由调用者在锁外完成。
-pub(crate) fn run_control_sender(state: &RunState) -> Result<RunControlSender, String> {
+pub(crate) fn run_control_sender(state: &RunState, expected: Option<RunId>) -> Result<RunControlSender, String> {
     let guard = run_state_guard(state);
+    if expected.is_some() && expected != guard.active_run_id {
+        return Err("audio session changed".into());
+    }
     let child = guard.child.as_ref().ok_or("not running")?;
     if guard.active_run_id != Some(child.run_id) {
         return Err("run state generation mismatch".to_string());

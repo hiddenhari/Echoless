@@ -1,0 +1,11 @@
+# Windows managed rack. Run from the Echoless root with --effects configs/rack.toml.
+# Initial slots are used only until the session exists. Use plugins = [] instead
+# of the two [[plugins]] tables to start empty. Never share untrusted sessions.
+session = "rack.session.json"
+buffer_blocks = 2
+
+[[plugins]]
+path = 'C:/Program Files/Common Files/VST3/voice_live.vst3'
+
+[[plugins]]
+path = 'C:/Program Files/Common Files/VST3/SnapTune.vst3'

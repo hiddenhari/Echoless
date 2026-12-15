@@ -80,6 +80,9 @@ pub(crate) struct DoctorAudioArgs {
 
 #[derive(Args)]
 pub(crate) struct OfflineArgs {
+    /// Trusted post-AEC VST3 rack TOML (Windows, 48 kHz/10 ms; offline runs paced).
+    #[arg(long)]
+    pub(crate) effects: Option<String>,
     /// Near-end microphone WAV
     #[arg(long)]
     pub(crate) mic: String,
@@ -106,6 +109,9 @@ pub(crate) struct OfflineArgs {
 
 #[derive(Args)]
 pub(crate) struct RunArgs {
+    /// Trusted post-AEC VST3 rack TOML (Windows, 48 kHz/10 ms; offline runs paced).
+    #[arg(long)]
+    pub(crate) effects: Option<String>,
     /// Pipeline TOML config; when omitted, starts from defaults and applies CLI overrides
     #[arg(long)]
     pub(crate) config: Option<String>,

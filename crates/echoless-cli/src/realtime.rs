@@ -129,6 +129,7 @@ impl RealtimeCounters {
 }
 
 struct ProcessRuntime {
+    effects: Option<echoless_vst_host::Rack>,
     sample_rate: u32,
     frame_ms: u32,
     frame_size: usize,
@@ -210,7 +211,12 @@ impl BypassCrossfade {
     }
 }
 
-pub fn run_with_options(cfg: &PipelineConfig, options: RuntimeOptions) -> Result<()> {
+pub fn run_with_options(
+    cfg: &PipelineConfig,
+    options: RuntimeOptions,
+    effects_path: Option<&str>,
+) -> Result<()> {
+    let effects = echoless_vst_host::Rack::open(effects_path, cfg.sample_rate, cfg.frame_ms)?;
     let host = cpal::default_host();
 
     let mic_device = select_device(&host, DeviceKind::Input, mic_selector(&cfg.mic))
@@ -425,7 +431,8 @@ pub fn run_with_options(cfg: &PipelineConfig, options: RuntimeOptions) -> Result
     // 预热边界 SRC:跑一帧静音让 rubato resampler 按 frame_size 建立,
     // 使 total_latency_ms() 计入节点边界重采样延迟(warm_up 内部会 reset 清除预热影响)。
     chain.warm_up(frame_size);
-    let algorithmic_latency_ms = chain.total_latency_ms();
+    let algorithmic_latency_ms =
+        chain.total_latency_ms() + effects.as_ref().map_or(0., |r| r.latency_ms());
     let initial_node_stats = chain.stats();
     let stats_interval = options.stats_interval_ms.map(Duration::from_millis);
     let diagnostic = DiagnosticRecorder::new(DiagnosticRecorderConfig {
@@ -448,7 +455,9 @@ pub fn run_with_options(cfg: &PipelineConfig, options: RuntimeOptions) -> Result
     let output_preroll_ms = samples_to_ms(output_preroll_samples, sample_rate);
     // 控制线程无条件启动(不再只限 --status-json):stdin EOF = 停机契约的
     // 感知通道,GUI/管道调用方关闭 stdin 即优雅停机(审计 B-01)。
-    let control = Some(spawn_control_reader());
+    let control = Some(spawn_control_reader(
+        effects.as_ref().and_then(|r| r.commands()),
+    ));
     let started_event = json!({
         "type": "started",
         "cli_version": env!("CARGO_PKG_VERSION"),
@@ -478,6 +487,7 @@ pub fn run_with_options(cfg: &PipelineConfig, options: RuntimeOptions) -> Result
         },
     });
     let runtime = ProcessRuntime {
+        effects,
         sample_rate,
         frame_ms: cfg.frame_ms,
         frame_size,
@@ -695,6 +705,11 @@ fn process_loop<M, R, O>(
             runtime.bypassed,
             &mut bypass_crossfade,
         );
+        if let Some(rack) = &mut runtime.effects {
+            let before = rack.latency_ms();
+            rack.process(&mut out);
+            runtime.algorithmic_latency_ms += rack.latency_ms() - before;
+        }
         apply_output_level(&mut out, runtime.output_level);
         let node_stats = chain.stats();
         let pushed = out_prod.push_slice(&out);

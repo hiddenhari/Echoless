@@ -7,6 +7,8 @@ import {
   type Dispatch,
   type MutableRefObject,
 } from "react";
+import { EffectsPage } from "./pages/EffectsPage";
+import { rackEnabled, rackKey } from "./api";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import {
@@ -300,6 +302,7 @@ const EMPTY_DEVICES: DeviceList = {
 
 type View =
   | "overview"
+  | "effects"
   | "engine"
   | "advanced"
   | "diagnostics"
@@ -1533,6 +1536,8 @@ function useRunLifecycle({
 }
 
 function AppShell() {
+  const [rackOn, setRackOn] = useState(rackEnabled);
+  const [rackRun, setRackRun] = useState<number | null>(null);
   const [appState, updateApp] = useReducer(
     patchReducer<AppState>,
     undefined,
@@ -1565,6 +1570,7 @@ function AppShell() {
     );
   };
   onRunStartedRef.current = (runId) => {
+    setRackRun(rackEnabled() ? runId : null);
     if (startupModeRef.current !== "autostart") return;
     updateAutostartHandshake(
       observeStartupRunStarted(autostartHandshakeRef.current, runId),
@@ -1637,7 +1643,8 @@ function AppShell() {
   const stopForEngineSetupRef = useRef<() => void>(() => {});
   const doctorRef = useRef(doctor);
   doctorRef.current = doctor;
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const fxTitle = lang === "zh" ? "效果器" : "Effects";
 
   const noteError = useCallback((err: string | null) => {
     updateApp({ err });
@@ -2190,7 +2197,7 @@ function AppShell() {
   const viewTitle =
     view === "overview"
       ? t("overview")
-      : view === "engine"
+      : view === "effects" ? fxTitle : view === "engine"
         ? t("engine")
         : view === "rtxsetup"
           ? t("rtxSetup")
@@ -2558,6 +2565,25 @@ function AppShell() {
         </section>
         </div>
         )}
+        {platformView === "windows" && (
+          <div className="persistent-view" hidden={view !== "effects"}>
+            <EffectsPage
+              visible={view === "effects"}
+              run={powerOn && rackOn ? rackRun : null}
+              busy={busy || rec}
+              enabled={rackOn}
+              running={powerOn}
+              error={err}
+              change={(enable) => {
+                try { localStorage.setItem(rackKey, enable ? "1" : "0"); }
+                catch (e) { noteError(String(e)); return; }
+                setRackOn(enable);
+                setRackRun(null);
+                if (enable || powerOn) void start(powerOn);
+              }}
+            />
+          </div>
+        )}
         {view === "engine" && (
           <EnginePage
             processors={processors}
@@ -2658,7 +2684,7 @@ function AppShell() {
       </main>
 
       {/* ---- footer ---- */}
-      <footer className="fbar">
+      <footer className={platformView === "windows" && view === "overview" ? "fbar with-effects" : "fbar"}>
         {view === "overview" ? (
           <>
             <button
@@ -2668,6 +2694,11 @@ function AppShell() {
             >
               {t("engine")} <span className="mk">&gt;&gt;&gt;</span>
             </button>
+            {platformView === "windows" && (
+              <button type="button" className="link" onClick={() => gotoView("effects")}>
+                VST <span className="mk">&gt;&gt;&gt;</span>
+              </button>
+            )}
             <button
               type="button"
               className="link"
