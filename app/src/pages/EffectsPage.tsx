@@ -4,6 +4,7 @@ import { sendRunControl } from "../api";
 import { useI18n } from "../i18n";
 
 type Props = {
+  sampleRate: number;
   visible: boolean;
   run: number | null;
   busy: boolean;
@@ -18,13 +19,13 @@ type Reply = { type: string; run_id: number; request: number; id: number; ok: bo
 type Pending = { request: number; cmd: string; timer: number };
 let serial = 0;
 
-export function EffectsPage({ visible, run, busy, enabled, running, error, change }: Props) {
+export function EffectsPage({ sampleRate, visible, run, busy, enabled, running, error, change }: Props) {
   const zh = useI18n().lang === "zh";
   const [waiting, setWaiting] = useState(false);
   return (
     <div className="page engine fx">
       <div className="fx-line">
-        <strong>VST3 <span> / {zh ? "回声消除后" : "POST-AEC"}</span></strong>
+        <strong>VST3</strong>
         <button disabled={busy || waiting} aria-pressed={enabled} onClick={() => change(!enabled)}>
           {enabled ? (zh ? "VST3 插件已启用" : "VST3 PLUGINS ACTIVE") : (zh ? "VST3 插件已关闭" : "VST3 PLUGINS OFF")}
         </button>
@@ -39,13 +40,13 @@ export function EffectsPage({ visible, run, busy, enabled, running, error, chang
           {enabled && !running && <button disabled={busy} onClick={() => change(true)}>{zh ? "启动音频" : "Start audio"}</button>}
           {error && <p role="alert">{error}</p>}
         </div>
-      ) : <LiveRack key={run} run={run} visible={visible} busy={busy} report={setWaiting} />}
+      ) : <LiveRack sampleRate={sampleRate} key={run} run={run} visible={visible} busy={busy} report={setWaiting} />}
     </div>
   );
 }
 
-function LiveRack({ run, visible, busy, report }: {
-  run: number; visible: boolean; busy: boolean; report: (waiting: boolean) => void;
+function LiveRack({ sampleRate, run, visible, busy, report }: {
+  sampleRate: number; run: number; visible: boolean; busy: boolean; report: (waiting: boolean) => void;
 }) {
   const zh = useI18n().lang === "zh";
   const [rack, setRack] = useState<Rack>();
@@ -56,6 +57,7 @@ function LiveRack({ run, visible, busy, report }: {
   const [ready, setReady] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const pending = useRef<Pending>();
+  const scanned = useRef(false);
   const locked = busy || waiting || !ready;
 
   function finish() {
@@ -102,6 +104,10 @@ function LiveRack({ run, visible, busy, report }: {
         case "list":
         case "bypass":
           setRack(e.result as Rack);
+          if (op.cmd === "list" && !scanned.current) {
+            scanned.current = true;
+            send("scan");
+          }
           break;
         case "scan": {
           const paths = e.result as string[];
@@ -130,6 +136,11 @@ function LiveRack({ run, visible, busy, report }: {
     if (ready && visible && !pending.current) send("list");
   }, [ready, visible]);
 
+  const samples = rack && !rack.bypass
+    ? rack.plugins.reduce((sum, plugin) => sum + (plugin.bypass ? 0 : plugin.latency), 0)
+    : 0;
+  const latencyMs = rack && sampleRate > 0 ? (samples * 1000 / sampleRate).toFixed(2) : "–";
+
   return <>
     <div className="fx-line">
       <button disabled={locked} onClick={() => send("scan")}>{zh ? "扫描" : "Scan VST3"}</button>
@@ -140,7 +151,7 @@ function LiveRack({ run, visible, busy, report }: {
       <button disabled={locked || !path} onClick={() => send("add", { path })}>+ {zh ? "添加" : "Add"}</button>
     </div>
     <div className="fx-line">
-      <strong>{zh ? "效果链" : "CHAIN"} / {rack?.plugins.length ?? "–"}</strong>
+      <strong>{zh ? "总延迟" : "TOTAL LATENCY"} / {latencyMs} ms</strong>
       <button disabled={locked || !rack} aria-pressed={rack?.bypass} onClick={() => send("bypass", { enabled: !rack?.bypass })}>
         {zh ? "全部旁通" : "Bypass all"}
       </button>
@@ -148,9 +159,8 @@ function LiveRack({ run, visible, busy, report }: {
       <button disabled={locked || !rack} onClick={() => send("save")}>{zh ? "保存" : "Save"}</button>
     </div>
     {error && <div role="alert">{error}</div>}
-    <div role="status">{waiting ? (zh ? "处理中…" : "Working…") : message ||
-      (zh ? "禁用 VST3 插件会重启音频。退出前请保存。" : "Disabling restarts audio. Save before quitting.")}</div>
-    {rack?.plugins.length === 0 && <div className="ecard pnote">{zh ? "效果链为空。扫描后选择插件并添加。" : "No effects. Scan, choose a plugin and click Add."}</div>}
+    {(waiting || message) && <div role="status">{waiting ? (zh ? "处理中…" : "Working…") : message}</div>}
+    {rack?.plugins.length === 0 && <div className="ecard pnote">{zh ? "效果链为空。选择插件并添加。" : "No effects. Choose a plugin and click Add."}</div>}
     {rack?.plugins.map(({ id, name, path, latency, bypass, editor }, index) =>
       <section
         className="ecard"

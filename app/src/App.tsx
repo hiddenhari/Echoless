@@ -2568,6 +2568,7 @@ function AppShell() {
         {platformView === "windows" && (
           <div className="persistent-view" hidden={view !== "effects"}>
             <EffectsPage
+              sampleRate={pipeline.sample_rate}
               visible={view === "effects"}
               run={powerOn && rackOn ? rackRun : null}
               busy={busy || rec}
